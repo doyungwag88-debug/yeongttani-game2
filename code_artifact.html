@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>영따니의 지렁이 게임</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #11161f;
+            font-family: 'Noto Sans KR', sans-serif;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* 네온 텍스트 효과 */
+        .neon-title {
+            text-shadow: 0 0 10px rgba(74, 222, 128, 0.8),
+                         0 0 20px rgba(74, 222, 128, 0.5),
+                         0 0 40px rgba(34, 197, 94, 0.3);
+        }
+        /* 커스텀 스크롤바 숨김 */
+        .glass-panel {
+            background: rgba(17, 24, 39, 0.72);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+        .skin-btn {
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .skin-btn:hover {
+            transform: scale(1.15);
+        }
+        .skin-btn.selected {
+            transform: scale(1.2);
+            box-shadow: 0 0 0 3px #fff, 0 0 15px rgba(255, 255, 255, 0.8);
+        }
+    </style>
+</head>
+<body class="relative text-white">
+
+    <!-- 게임 캔버스 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 1. 시작 화면 (닉네임 입력 & 스킨 선택) -->
+    <div id="startScreen" class="absolute inset-0 flex flex-col items-center justify-center z-20 p-4 bg-black/30 transition-opacity duration-300">
+        <div class="glass-panel rounded-3xl p-8 w-full max-w-md flex flex-col items-center text-center">
+            <!-- 로고 -->
+            <h1 class="text-4xl sm:text-5xl font-black tracking-tight mb-2 text-emerald-400 neon-title">
+                영따니의 지렁이 게임
+            </h1>
+            <p class="text-gray-300 text-sm mb-3">전 세계 플레이어와 실시간으로 대결하세요!</p>
+
+            <!-- 실시간 서버 접속 상태 -->
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gray-900/80 border border-emerald-500/30 text-xs font-bold text-emerald-300 mb-5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span id="menuOnlineStatus">서버 연결 중...</span>
+            </div>
+
+            <!-- 닉네임 입력 칸 -->
+            <div class="w-full mb-5">
+                <input
+                    id="nicknameInput"
+                    type="text"
+                    maxlength="14"
+                    placeholder="닉네임을 입력하세요"
+                    autocomplete="off"
+                    class="w-full px-5 py-3.5 rounded-2xl bg-gray-900/90 border border-gray-600 text-white placeholder-gray-400 text-center text-lg font-bold focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/40 transition"
+                >
+            </div>
+
+            <!-- 스킨 색상 팔레트 -->
+            <div class="w-full mb-7">
+                <p class="text-xs text-gray-400 font-bold mb-2.5 uppercase tracking-wider">지렁이 색상 선택</p>
+                <div id="skinPalette" class="flex flex-wrap justify-center gap-3">
+                    <!-- JS로 색상 버튼 생성 -->
+                </div>
+            </div>
+
+            <!-- 게임 시작 버튼 -->
+            <button
+                id="startBtn"
+                class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-400 hover:from-emerald-400 hover:to-green-300 text-gray-950 font-black text-xl shadow-lg shadow-emerald-500/30 active:scale-95 transition transform cursor-pointer"
+            >
+                게임 시작
+            </button>
+
+            <div class="mt-5 text-xs text-gray-400 flex items-center justify-center gap-4">
+                <span>🖱️ 마우스 이동</span>
+                <span>⚡ 좌클릭/스페이스 부스터</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. 인게임 HUD -->
+    <div id="gameHUD" class="hidden pointer-events-none absolute inset-0 z-10">
+        <!-- 좌측 상단: 접속자 수 및 초대 링크 복사 -->
+        <div class="absolute top-4 left-4 flex flex-col gap-2">
+            <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2 text-xs font-bold">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="text-gray-300">접속자:</span>
+                <span id="onlineCountHUD" class="text-emerald-400 font-black tabular-nums">1</span>
+                <span class="text-gray-400">명</span>
+            </div>
+            <button
+                id="copyLinkBtn"
+                type="button"
+                class="pointer-events-auto glass-panel hover:bg-gray-800/90 active:scale-95 rounded-xl px-3 py-1.5 text-xs font-bold text-gray-200 flex items-center gap-1.5 transition cursor-pointer"
+            >
+                <span>🔗</span>
+                <span id="copyLinkText">친구 초대 링크 복사</span>
+            </button>
+        </div>
+
+        <!-- 우측 상단: 실시간 리더보드 -->
+        <div class="absolute top-4 right-4 glass-panel rounded-2xl p-3.5 w-52 sm:w-60">
+            <h3 class="text-xs font-black text-emerald-400 uppercase tracking-wider mb-2 flex items-center justify-between">
+                <span>실시간 순위</span>
+                <span class="text-gray-400 font-normal" id="aliveCount"></span>
+            </h3>
+            <ul id="leaderboardList" class="space-y-1 text-xs sm:text-sm font-medium">
+                <!-- JS 업데이트 -->
+            </ul>
+        </div>
+
+        <!-- 좌측 하단: 내 길이 및 점수 -->
+        <div class="absolute bottom-4 left-4 glass-panel rounded-2xl px-4 py-3 flex flex-col gap-1">
+            <div class="flex items-baseline gap-2">
+                <span class="text-xs text-gray-400 font-bold">현재 길이</span>
+                <span id="scoreDisplay" class="text-2xl font-black text-emerald-400 tabular-nums">10</span>
+            </div>
+            <div class="flex items-baseline gap-2 text-xs text-gray-300">
+                <span>처치 수: <strong id="killDisplay" class="text-amber-400">0</strong></span>
+                <span class="text-gray-600">|</span>
+                <span>최고 기록: <strong id="bestDisplay" class="text-white">0</strong></span>
+            </div>
+        </div>
+
+        <!-- 우측 하단: 원형 미니맵 -->
+        <div class="absolute bottom-4 right-4 rounded-full overflow-hidden border-2 border-white/20 shadow-xl bg-gray-950/75" style="width: 120px; height: 120px;">
+            <canvas id="minimapCanvas" width="120" height="120"></canvas>
+        </div>
+
+        <!-- 모바일 부스터 버튼 (터치 기기용) -->
+        <button
+            id="mobileBoostBtn"
+            class="hidden pointer-events-auto absolute bottom-24 left-1/2 -translate-x-1/2 px-6 py-3 rounded-full bg-amber-400/20 border-2 border-amber-400 text-amber-300 font-bold text-sm backdrop-blur-sm active:bg-amber-400/50 transition"
+        >
+            ⚡ 부스터
+        </button>
+    </div>
+
+    <!-- 3. 게임 오버 화면 -->
+    <div id="gameOverScreen" class="hidden absolute inset-0 flex items-center justify-center z-30 p-4 bg-black/50 backdrop-blur-sm">
+        <div class="glass-panel rounded-3xl p-8 w-full max-w-sm flex flex-col items-center text-center animate-fade-in">
+            <h2 class="text-3xl font-black text-rose-400 mb-1">게임 오버</h2>
+            <p id="deathReason" class="text-sm text-gray-300 mb-6">다른 지렁이와 충돌했습니다.</p>
+
+            <!-- 통계 카드 -->
+            <div class="grid grid-cols-2 gap-2 w-full mb-6">
+                <div class="bg-gray-900/80 rounded-2xl p-3 border border-white/5">
+                    <div class="text-xs text-gray-400 mb-1">최종 길이</div>
+                    <div id="finalLength" class="text-xl font-black text-emerald-400 tabular-nums">0</div>
+                </div>
+                <div class="bg-gray-900/80 rounded-2xl p-3 border border-white/5">
+                    <div class="text-xs text-gray-400 mb-1">최고 기록</div>
+                    <div id="finalBest" class="text-xl font-black text-white tabular-nums">0</div>
+                </div>
+                <div class="bg-gray-900/80 rounded-2xl p-3 border border-white/5">
+                    <div class="text-xs text-gray-400 mb-1">처치 수</div>
+                    <div id="finalKills" class="text-xl font-black text-amber-400 tabular-nums">0</div>
+                </div>
+                <div class="bg-gray-900/80 rounded-2xl p-3 border border-white/5">
+                    <div class="text-xs text-gray-400 mb-1">생존 시간</div>
+                    <div id="finalTime" class="text-xl font-black text-cyan-400 tabular-nums">0초</div>
+                </div>
+            </div>
+
+            <!-- 버튼 영역 -->
+            <div class="flex flex-col gap-3 w-full">
+                <button
+                    id="retryBtn"
+                    class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-400 hover:from-emerald-400 hover:to-green-300 text-gray-950 font-black text-lg shadow-lg shadow-emerald-500/25 active:scale-95 transition cursor-pointer"
+                >
+                    다시 하기
+                </button>
+                <button
+                    id="changeNickBtn"
+                    class="w-full py-3 rounded-2xl bg-gray-800 hover:bg-gray-700 border border-gray-600 text-gray-200 font-bold text-base active:scale-95 transition cursor-pointer"
+                >
+                    닉네임 변경
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase 실시간 멀티플레이어 연동 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        /**
+         * 영따니의 지렁이 게임
+         * Firebase Firestore 실시간 동기화 + 하이브리드 AI 봇
+         */
+
+        // ==========================================
+        // 1. Firebase 초기화
+        // ==========================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'slither-web-online';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let myPlayerId = null;
+        let isOnlineConnected = false;
+
+        const playersCollectionPath = () => collection(db, 'artifacts', appId, 'public', 'data', 'players');
+        const playerDocPath = (id) => doc(db, 'artifacts', appId, 'public', 'data', 'players', id);
+
+        async function initFirebase() {
+            const statusEl = document.getElementById('menuOnlineStatus');
+            try {
+                if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                    statusEl.textContent = '오프라인 모드 (AI 대결)';
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                currentUser = auth.currentUser;
+                if (!currentUser) {
+                    statusEl.textContent = '오프라인 모드 (AI 대결)';
+                    return;
+                }
+
+                myPlayerId = currentUser.uid;
+                isOnlineConnected = true;
+                subscribeToOnlinePlayers();
+            } catch (err) {
+                console.warn('Firebase 연결 실패, AI 모드로 전환:', err);
+                statusEl.textContent = '오프라인 모드 (AI 대결)';
+            }
+        }
+
+        // ==========================================
+        // 2. 설정 및 상수
+        // ==========================================
+        const WORLD_RADIUS = 2200;       // 원형 맵 반지름
+        const FOOD_COUNT = 550;          // 맵 기본 먹이 수
+        const TARGET_TOTAL_SNAKES = 14;  // 방 내 최소 유지 지렁이 수 (유저 + 봇)
+        const BASE_SPEED = 3.2;          // 기본 이동 속도
+        const BOOST_SPEED = 6.2;         // 부스터 이동 속도
+        const TURN_SPEED = 0.085;        // 회전 속도 (라디안/프레임)
+        const SEGMENT_DIST = 5;          // 지렁이 마디 간격
+        const SYNC_INTERVAL = 0.12;      // Firestore 위치 동기화 주기 (초)
+        const STALE_PLAYER_MS = 10000;   // 10초 이상 응답 없는 플레이어 제외
+
+        // 스킨 색상 목록 (8종)
+        const SKINS = [
+            { name: '에메랄드', main: '#34d399', glow: '#10b981', stripe: '#a7f3d0' },
+            { name: '네온 시안', main: '#22d3ee', glow: '#06b6d4', stripe: '#a5f3fc' },
+            { name: '핫 핑크', main: '#f472b6', glow: '#ec4899', stripe: '#fbcfe8' },
+            { name: '선셋 오렌지', main: '#fb923c', glow: '#f97316', stripe: '#fed7aa' },
+            { name: '일렉트릭 퍼플', main: '#a78bfa', glow: '#8b5cf6', stripe: '#ddd6fe' },
+            { name: '골드 옐로우', main: '#facc15', glow: '#eab308', stripe: '#fef08a' },
+            { name: '루비 레드', main: '#f87171', glow: '#ef4444', stripe: '#fecaca' },
+            { name: '퓨어 화이트', main: '#f1f5f9', glow: '#94a3b8', stripe: '#cbd5e1' }
+        ];
+
+        const BOT_NAMES = [
+            '민수', '지은', '도윤', '서연', '하준', '지우', '시우', '수빈',
+            '지훈', '예은', '현우', '하은', '슬리더왕', '네온스네이크', '배고픈뱀',
+            '질주본능', '초보탈출', '먹이헌터', '부스터장인', '야간비행', '은하수', '별똥별'
+        ];
+
+        const FOOD_COLORS = [
+            '#34d399', '#22d3ee', '#f472b6', '#fb923c',
+            '#a78bfa', '#facc15', '#f87171', '#60a5fa'
+        ];
+
+        // ==========================================
+        // 3. DOM 요소 & 오디오
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimapCanvas');
+        const mCtx = minimapCanvas.getContext('2d');
+
+        const startScreen = document.getElementById('startScreen');
+        const gameHUD = document.getElementById('gameHUD');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const nicknameInput = document.getElementById('nicknameInput');
+        const skinPalette = document.getElementById('skinPalette');
+        const startBtn = document.getElementById('startBtn');
+        const retryBtn = document.getElementById('retryBtn');
+        const changeNickBtn = document.getElementById('changeNickBtn');
+        const mobileBoostBtn = document.getElementById('mobileBoostBtn');
+        const menuOnlineStatus = document.getElementById('menuOnlineStatus');
+        const onlineCountHUD = document.getElementById('onlineCountHUD');
+        const copyLinkBtn = document.getElementById('copyLinkBtn');
+        const copyLinkText = document.getElementById('copyLinkText');
+
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const killDisplay = document.getElementById('killDisplay');
+        const bestDisplay = document.getElementById('bestDisplay');
+        const leaderboardList = document.getElementById('leaderboardList');
+        const aliveCount = document.getElementById('aliveCount');
+
+        const finalLength = document.getElementById('finalLength');
+        const finalBest = document.getElementById('finalBest');
+        const finalKills = document.getElementById('finalKills');
+        const finalTime = document.getElementById('finalTime');
+        const deathReason = document.getElementById('deathReason');
+
+        // Web Audio 효과음 생성기
+        let audioCtx = null;
+        function playPopSound(pitch = 500, duration = 0.06, vol = 0.05) {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(pitch, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(pitch * 1.4, audioCtx.currentTime + duration);
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // 오디오 미지원 환경 무시
+            }
+        }
+
+        // ==========================================
+        // 4. 게임 상태 변수
+        // ==========================================
+        let gameState = 'menu'; // 'menu', 'playing', 'gameover'
+        let selectedSkinIndex = 0;
+        let playerName = '플레이어';
+        let bestScore = parseInt(localStorage.getItem('slither_web_best') || '0', 10);
+        let survivalStartTime = 0;
+
+        let snakes = [];             // 로컬 플레이어 + AI 봇
+        let remoteSnakes = new Map(); // Firebase에서 수신한 다른 플레이어들 (id -> Snake)
+        let foods = [];
+        let player = null;
+
+        let camera = { x: 0, y: 0, zoom: 1 };
+        let mouse = { x: 0, y: 0, angle: 0, isDown: false };
+        let spacePressed = false;
+        let lastTime = 0;
+        let foodSpawnTimer = 0;
+        let syncTimer = 0;
+        let hexPattern = null;
+
+        // ==========================================
+        // 5. 초기화 및 UI 이벤트
+        // ==========================================
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function createHexPattern() {
+            const pCanvas = document.createElement('canvas');
+            const pCtx = pCanvas.getContext('2d');
+            const size = 50;
+            const w = size * Math.sqrt(3);
+            const h = size * 2;
+            pCanvas.width = w;
+            pCanvas.height = h * 0.75;
+
+            pCtx.fillStyle = '#11161f';
+            pCtx.fillRect(0, 0, pCanvas.width, pCanvas.height);
+
+            pCtx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+            pCtx.lineWidth = 2;
+
+            function drawHex(cx, cy, r) {
+                pCtx.beginPath();
+                for (let i = 0; i < 6; i++) {
+                    const a = (Math.PI / 3) * i - Math.PI / 6;
+                    const hx = cx + Math.cos(a) * r;
+                    const hy = cy + Math.sin(a) * r;
+                    if (i === 0) pCtx.moveTo(hx, hy);
+                    else pCtx.lineTo(hx, hy);
+                }
+                pCtx.closePath();
+                pCtx.stroke();
+            }
+
+            drawHex(w / 2, h / 4, size - 2);
+            drawHex(0, h * 0.75, size - 2);
+            drawHex(w, h * 0.75, size - 2);
+
+            hexPattern = ctx.createPattern(pCanvas, 'repeat');
+        }
+
+        function initSkinPalette() {
+            skinPalette.innerHTML = '';
+            SKINS.forEach((skin, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.title = skin.name;
+                btn.className = `skin-btn w-8 h-8 rounded-full cursor-pointer ${idx === selectedSkinIndex ? 'selected' : ''}`;
+                btn.style.background = `radial-gradient(circle at 30% 30%, ${skin.stripe}, ${skin.main} 60%, ${skin.glow})`;
+                btn.addEventListener('click', () => {
+                    selectedSkinIndex = idx;
+                    document.querySelectorAll('.skin-btn').forEach((b, i) => {
+                        b.classList.toggle('selected', i === idx);
+                    });
+                });
+                skinPalette.appendChild(btn);
+            });
+        }
+
+        function startGame() {
+            const rawName = nicknameInput.value.trim();
+            if (rawName.length === 0) {
+                nicknameInput.focus();
+                nicknameInput.classList.add('border-rose-500');
+                setTimeout(() => nicknameInput.classList.remove('border-rose-500'), 800);
+                return;
+            }
+            playerName = rawName;
+
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            gameHUD.classList.remove('hidden');
+
+            if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+                mobileBoostBtn.classList.remove('hidden');
+            }
+
+            resetWorld(true);
+            gameState = 'playing';
+            survivalStartTime = performance.now();
+            bestDisplay.textContent = bestScore;
+            pushPlayerState(true);
+        }
+
+        // 친구 초대 링크 복사 (iframe 안전한 execCommand 사용)
+        copyLinkBtn.addEventListener('click', () => {
+            try {
+                const tempInput = document.createElement('input');
+                tempInput.value = window.location.href;
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                document.execCommand('copy');
+                document.body.removeChild(tempInput);
+
+                copyLinkText.textContent = '링크 복사됨!';
+                setTimeout(() => {
+                    copyLinkText.textContent = '친구 초대 링크 복사';
+                }, 1800);
+            } catch (e) {
+                copyLinkText.textContent = '복사 실패';
+                setTimeout(() => {
+                    copyLinkText.textContent = '친구 초대 링크 복사';
+                }, 1800);
+            }
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+        startBtn.addEventListener('click', startGame);
+        retryBtn.addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            gameHUD.classList.remove('hidden');
+            resetWorld(true);
+            gameState = 'playing';
+            survivalStartTime = performance.now();
+            pushPlayerState(true);
+        });
+        changeNickBtn.addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            gameHUD.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            gameState = 'menu';
+            resetWorld(false);
+            removePlayerFromServer();
+            nicknameInput.focus();
+        });
+
+        window.addEventListener('beforeunload', () => {
+            removePlayerFromServer();
+        });
+
+        nicknameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') startGame();
+        });
+
+        // 마우스 조작
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+            const cx = window.innerWidth / 2;
+            const cy = window.innerHeight / 2;
+            mouse.angle = Math.atan2(mouse.y - cy, mouse.x - cx);
+        });
+        window.addEventListener('mousedown', (e) => {
+            if (e.button === 0 && gameState === 'playing') mouse.isDown = true;
+        });
+        window.addEventListener('mouseup', (e) => {
+            if (e.button === 0) mouse.isDown = false;
+        });
+
+        // 키보드 부스터
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && gameState === 'playing') {
+                e.preventDefault();
+                spacePressed = true;
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') spacePressed = false;
+        });
+
+        // 터치 조작
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState !== 'playing') return;
+            const t = e.touches[0];
+            const cx = window.innerWidth / 2;
+            const cy = window.innerHeight / 2;
+            mouse.angle = Math.atan2(t.clientY - cy, t.clientX - cx);
+        }, { passive: true });
+        canvas.addEventListener('touchmove', (e) => {
+            if (gameState !== 'playing') return;
+            const t = e.touches[0];
+            const cx = window.innerWidth / 2;
+            const cy = window.innerHeight / 2;
+            mouse.angle = Math.atan2(t.clientY - cy, t.clientX - cx);
+        }, { passive: true });
+
+        mobileBoostBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            mouse.isDown = true;
+        });
+        mobileBoostBtn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            mouse.isDown = false;
+        });
+
+        // ==========================================
+        // 6. Firebase 실시간 동기화 함수
+        // ==========================================
+        function subscribeToOnlinePlayers() {
+            if (!db || !currentUser) return;
+            onSnapshot(
+                playersCollectionPath(),
+                (snapshot) => {
+                    const now = Date.now();
+                    const activeIds = new Set();
+                    let onlineCount = 0;
+
+                    snapshot.forEach((docSnap) => {
+                        const data = docSnap.data();
+                        const id = docSnap.id;
+                        if (!data || now - (data.updatedAt || 0) > STALE_PLAYER_MS) return;
+
+                        if (data.alive) onlineCount++;
+
+                        if (id === myPlayerId) return;
+                        activeIds.add(id);
+
+                        if (!data.alive) {
+                            const existing = remoteSnakes.get(id);
+                            if (existing && !existing.dead) {
+                                existing.die(`${existing.name}님이 탈락했습니다.`, true);
+                            }
+                            remoteSnakes.delete(id);
+                            return;
+                        }
+
+                        const skin = SKINS[data.skinIndex] || SKINS[0];
+                        let rs = remoteSnakes.get(id);
+                        if (!rs) {
+                            rs = new Snake(data.name || '플레이어', data.x || 0, data.y || 0, skin, false, true);
+                            rs.id = id;
+                            rs.score = data.score || 15;
+                            rs.angle = data.angle || 0;
+                            rs.remoteTargetX = data.x || 0;
+                            rs.remoteTargetY = data.y || 0;
+                            rs.remoteTargetAngle = data.angle || 0;
+                            remoteSnakes.set(id, rs);
+                        } else {
+                            rs.name = data.name || rs.name;
+                            rs.skin = skin;
+                            rs.score = data.score || rs.score;
+                            rs.boosting = !!data.boosting;
+                            rs.remoteTargetX = data.x;
+                            rs.remoteTargetY = data.y;
+                            rs.remoteTargetAngle = data.angle;
+                        }
+                    });
+
+                    // 사라진 플레이어 정리
+                    for (const [id] of remoteSnakes) {
+                        if (!activeIds.has(id)) {
+                            remoteSnakes.delete(id);
+                        }
+                    }
+
+                    const displayCount = Math.max(onlineCount, gameState === 'playing' ? 1 : 0);
+                    menuOnlineStatus.textContent = `온라인 접속 중: ${onlineCount}명`;
+                    onlineCountHUD.textContent = displayCount;
+                },
+                (error) => {
+                    console.warn('실시간 동기화 오류:', error);
+                }
+            );
+        }
+
+        async function pushPlayerState(alive = true) {
+            if (!isOnlineConnected || !db || !currentUser || !myPlayerId || !player) return;
+            try {
+                await setDoc(playerDocPath(myPlayerId), {
+                    name: player.name,
+                    x: Math.round(player.x),
+                    y: Math.round(player.y),
+                    angle: Number(player.angle.toFixed(3)),
+                    score: Math.floor(player.score),
+                    skinIndex: selectedSkinIndex,
+                    boosting: player.boosting,
+                    alive: alive,
+                    updatedAt: Date.now()
+                });
+            } catch (e) {
+                // 네트워크 일시 오류 무시
+            }
+        }
+
+        async function removePlayerFromServer() {
+            if (!isOnlineConnected || !db || !currentUser || !myPlayerId) return;
+            try {
+                await deleteDoc(playerDocPath(myPlayerId));
+            } catch (e) {
+                // 무시
+            }
+        }
+
+        // ==========================================
+        // 7. 엔티티 클래스 (Food & Snake)
+        // ==========================================
+        function spawnFood(x, y, value = null, color = null) {
+            if (x === undefined || y === undefined) {
+                const a = Math.random() * Math.PI * 2;
+                const r = Math.sqrt(Math.random()) * (WORLD_RADIUS - 80);
+                x = Math.cos(a) * r;
+                y = Math.sin(a) * r;
+            }
+            const val = value !== null ? value : (Math.random() < 0.85 ? 1 : 2.5);
+            const c = color || FOOD_COLORS[Math.floor(Math.random() * FOOD_COLORS.length)];
+            foods.push({
+                x, y,
+                radius: 4 + val * 1.9,
+                value: val,
+                color: c,
+                pulseOffset: Math.random() * Math.PI * 2
+            });
+        }
+
+        class Snake {
+            constructor(name, x, y, skin, isPlayer = false, isRemote = false) {
+                this.name = name;
+                this.isPlayer = isPlayer;
+                this.isRemote = isRemote;
+                this.skin = skin;
+                this.x = x;
+                this.y = y;
+                this.angle = Math.random() * Math.PI * 2;
+                this.targetAngle = this.angle;
+                this.remoteTargetX = x;
+                this.remoteTargetY = y;
+                this.remoteTargetAngle = this.angle;
+                this.score = isPlayer ? 15 : Math.floor(15 + Math.random() * 45);
+                this.kills = 0;
+                this.boosting = false;
+                this.dead = false;
+                this.boostTimer = 0;
+
+                // AI 전용 변수
+                this.aiTimer = 0;
+                this.aiWanderAngle = this.angle;
+
+                // 몸통 세그먼트 초기화
+                this.segments = [];
+                const initCount = Math.floor(this.score * 1.2) + 8;
+                for (let i = 0; i < initCount; i++) {
+                    this.segments.push({
+                        x: x - Math.cos(this.angle) * i * SEGMENT_DIST,
+                        y: y - Math.sin(this.angle) * i * SEGMENT_DIST
+                    });
+                }
+            }
+
+            get radius() {
+                return Math.min(28, 10 + Math.sqrt(this.score) * 0.9);
+            }
+
+            get targetSegmentCount() {
+                return Math.min(260, Math.floor(this.score * 0.75) + 12);
+            }
+
+            update(dt) {
+                if (this.dead) return;
+
+                // 원격 온라인 플레이어는 부드럽게 보간 이동
+                if (this.isRemote) {
+                    this.x += (this.remoteTargetX - this.x) * 0.22;
+                    this.y += (this.remoteTargetY - this.y) * 0.22;
+                    let diff = this.remoteTargetAngle - this.angle;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    this.angle += diff * 0.25;
+                    this.updateSegments();
+                    return;
+                }
+
+                // 1) 방향 및 부스터 결정
+                if (this.isPlayer && gameState === 'playing') {
+                    this.targetAngle = mouse.angle;
+                    const wantBoost = (mouse.isDown || spacePressed);
+                    this.boosting = wantBoost && this.score > 12;
+                } else {
+                    this.updateAI(dt);
+                }
+
+                // 2) 부드러운 회전
+                let diff = this.targetAngle - this.angle;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                const turn = this.boosting ? TURN_SPEED * 0.85 : TURN_SPEED;
+                this.angle += Math.max(-turn, Math.min(turn, diff));
+
+                // 3) 이동
+                const speed = this.boosting ? BOOST_SPEED : BASE_SPEED;
+                this.x += Math.cos(this.angle) * speed * (dt * 60);
+                this.y += Math.sin(this.angle) * speed * (dt * 60);
+
+                // 4) 부스터 비용 (길이 감소 & 먹이 드롭)
+                if (this.boosting) {
+                    this.score -= 0.08 * (dt * 60);
+                    this.boostTimer += dt;
+                    if (this.boostTimer > 0.09) {
+                        this.boostTimer = 0;
+                        const tail = this.segments[this.segments.length - 1];
+                        if (tail) {
+                            spawnFood(
+                                tail.x + (Math.random() - 0.5) * 6,
+                                tail.y + (Math.random() - 0.5) * 6,
+                                1.2,
+                                this.skin.main
+                            );
+                        }
+                    }
+                    if (this.score < 12) {
+                        this.score = 12;
+                        this.boosting = false;
+                    }
+                }
+
+                // 5) 경계선 충돌 검사 (원형 맵)
+                const distFromCenter = Math.hypot(this.x, this.y);
+                if (distFromCenter > WORLD_RADIUS - this.radius) {
+                    this.die('맵 경계선 밖으로 나갔습니다.');
+                    return;
+                }
+
+                // 6) 머리 추가 및 세그먼트 따라오기
+                this.updateSegments();
+
+                // 7) 먹이 섭취 판정
+                const headR = this.radius + 8;
+                for (let i = foods.length - 1; i >= 0; i--) {
+                    const f = foods[i];
+                    const dx = this.x - f.x;
+                    const dy = this.y - f.y;
+                    const distSq = dx * dx + dy * dy;
+                    const pullR = headR + 28;
+                    if (distSq < pullR * pullR) {
+                        const d = Math.sqrt(distSq);
+                        f.x += (dx / (d || 1)) * 6;
+                        f.y += (dy / (d || 1)) * 6;
+                        if (d < headR + f.radius) {
+                            this.score += f.value;
+                            foods.splice(i, 1);
+                            if (this.isPlayer && gameState === 'playing') {
+                                playPopSound(480 + Math.random() * 200, 0.05, 0.035);
+                            }
+                        }
+                    }
+                }
+            }
+
+            updateSegments() {
+                this.segments.unshift({ x: this.x, y: this.y });
+                for (let i = 1; i < this.segments.length; i++) {
+                    const prev = this.segments[i - 1];
+                    const curr = this.segments[i];
+                    const dx = prev.x - curr.x;
+                    const dy = prev.y - curr.y;
+                    const d = Math.hypot(dx, dy);
+                    if (d > SEGMENT_DIST) {
+                        const a = Math.atan2(dy, dx);
+                        curr.x = prev.x - Math.cos(a) * SEGMENT_DIST;
+                        curr.y = prev.y - Math.sin(a) * SEGMENT_DIST;
+                    }
+                }
+                const maxSegs = this.targetSegmentCount;
+                while (this.segments.length > maxSegs) {
+                    this.segments.pop();
+                }
+            }
+
+            updateAI(dt) {
+                this.aiTimer -= dt;
+                const distFromCenter = Math.hypot(this.x, this.y);
+
+                if (distFromCenter > WORLD_RADIUS - 260) {
+                    this.targetAngle = Math.atan2(-this.y, -this.x);
+                    this.boosting = false;
+                    return;
+                }
+
+                // 다른 지렁이 몸통 회피 (원격 플레이어 포함)
+                const allOthers = [...snakes, ...remoteSnakes.values()];
+                let danger = false;
+                for (const other of allOthers) {
+                    if (other === this || other.dead) continue;
+                    for (let i = 0; i < other.segments.length; i += 3) {
+                        const seg = other.segments[i];
+                        const dx = seg.x - this.x;
+                        const dy = seg.y - this.y;
+                        const d = Math.hypot(dx, dy);
+                        if (d < 130) {
+                            const angleToSeg = Math.atan2(dy, dx);
+                            this.targetAngle = angleToSeg + Math.PI;
+                            this.boosting = (d < 70 && this.score > 20);
+                            danger = true;
+                            break;
+                        }
+                    }
+                    if (danger) break;
+                }
+                if (danger) return;
+
+                if (this.aiTimer <= 0) {
+                    this.aiTimer = 0.25 + Math.random() * 0.4;
+                    this.boosting = false;
+
+                    let nearest = null;
+                    let bestDist = 280;
+                    for (let i = 0; i < foods.length; i += 2) {
+                        const f = foods[i];
+                        const d = Math.hypot(f.x - this.x, f.y - this.y);
+                        const weight = f.value > 2 ? d * 0.5 : d;
+                        if (weight < bestDist) {
+                            bestDist = weight;
+                            nearest = f;
+                        }
+                    }
+
+                    if (nearest) {
+                        this.targetAngle = Math.atan2(nearest.y - this.y, nearest.x - this.x);
+                    } else {
+                        this.aiWanderAngle += (Math.random() - 0.5) * 1.2;
+                        this.targetAngle = this.aiWanderAngle;
+                    }
+                }
+            }
+
+            die(reason = '다른 지렁이와 충돌했습니다.', silent = false) {
+                if (this.dead) return;
+                this.dead = true;
+
+                // 몸통이 다량의 큰 빛나는 먹이로 변환
+                const step = Math.max(2, Math.floor(this.segments.length / Math.min(45, this.segments.length)));
+                for (let i = 0; i < this.segments.length; i += step) {
+                    const seg = this.segments[i];
+                    spawnFood(
+                        seg.x + (Math.random() - 0.5) * 16,
+                        seg.y + (Math.random() - 0.5) * 16,
+                        3.5,
+                        this.skin.main
+                    );
+                }
+
+                if (this.isPlayer && gameState === 'playing' && !silent) {
+                    const finalScore = Math.floor(this.score);
+                    if (finalScore > bestScore) {
+                        bestScore = finalScore;
+                        localStorage.setItem('slither_web_best', bestScore.toString());
+                    }
+                    const survivedSec = Math.floor((performance.now() - survivalStartTime) / 1000);
+                    finalLength.textContent = finalScore;
+                    finalBest.textContent = bestScore;
+                    finalKills.textContent = this.kills;
+                    finalTime.textContent = survivedSec >= 60
+                        ? `${Math.floor(survivedSec / 60)}분 ${survivedSec % 60}초`
+                        : `${survivedSec}초`;
+                    deathReason.textContent = reason;
+
+                    gameState = 'gameover';
+                    gameHUD.classList.add('hidden');
+                    gameOverScreen.classList.remove('hidden');
+                    playPopSound(180, 0.35, 0.08);
+                    pushPlayerState(false);
+                }
+            }
+
+            draw(ctx) {
+                if (this.dead) return;
+                const r = this.radius;
+
+                ctx.save();
+                if (this.boosting) {
+                    ctx.shadowColor = this.skin.glow;
+                    ctx.shadowBlur = 18;
+                }
+
+                for (let i = this.segments.length - 1; i >= 0; i--) {
+                    const seg = this.segments[i];
+                    const screenX = seg.x - camera.x;
+                    const screenY = seg.y - camera.y;
+                    if (Math.abs(screenX) > window.innerWidth * 0.7 || Math.abs(screenY) > window.innerHeight * 0.7) {
+                        continue;
+                    }
+
+                    const isStripe = (Math.floor(i / 4) % 2 === 0);
+                    ctx.fillStyle = isStripe ? this.skin.main : this.skin.stripe;
+                    ctx.beginPath();
+                    ctx.arc(seg.x, seg.y, r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.shadowBlur = 0;
+
+                // 머리 눈알
+                const eyeOffset = r * 0.42;
+                const eyeRadius = r * 0.32;
+                const pupilRadius = eyeRadius * 0.52;
+                [this.angle - 0.65, this.angle + 0.65].forEach(a => {
+                    const ex = this.x + Math.cos(a) * eyeOffset * 1.1;
+                    const ey = this.y + Math.sin(a) * eyeOffset * 1.1;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(ex, ey, eyeRadius, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    const px = ex + Math.cos(this.angle) * (eyeRadius - pupilRadius) * 0.75;
+                    const py = ey + Math.sin(this.angle) * (eyeRadius - pupilRadius) * 0.75;
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.arc(px, py, pupilRadius, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                // 닉네임 표시 (온라인 플레이어는 강조 배지)
+                if (!this.isPlayer) {
+                    ctx.font = 'bold 12px "Noto Sans KR", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = this.isRemote ? '#6ee7b7' : 'rgba(255, 255, 255, 0.72)';
+                    const label = this.isRemote ? `★ ${this.name}` : this.name;
+                    ctx.fillText(label, this.x, this.y - r - 10);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        // ==========================================
+        // 8. 월드 생성 & 충돌 판정
+        // ==========================================
+        function spawnBot() {
+            const a = Math.random() * Math.PI * 2;
+            const dist = 350 + Math.random() * (WORLD_RADIUS - 550);
+            const name = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
+            const skin = SKINS[Math.floor(Math.random() * SKINS.length)];
+            snakes.push(new Snake(name, Math.cos(a) * dist, Math.sin(a) * dist, skin, false, false));
+        }
+
+        function resetWorld(withPlayer = true) {
+            snakes = [];
+            foods = [];
+
+            for (let i = 0; i < FOOD_COUNT; i++) {
+                spawnFood();
+            }
+
+            if (withPlayer) {
+                const pSkin = SKINS[selectedSkinIndex] || SKINS[0];
+                const spawnAngle = Math.random() * Math.PI * 2;
+                const spawnDist = Math.random() * 500;
+                player = new Snake(playerName, Math.cos(spawnAngle) * spawnDist, Math.sin(spawnAngle) * spawnDist, pSkin, true, false);
+                snakes.push(player);
+                camera.x = player.x;
+                camera.y = player.y;
+            } else {
+                player = null;
+            }
+
+            const neededBots = Math.max(4, TARGET_TOTAL_SNAKES - remoteSnakes.size - (withPlayer ? 1 : 0));
+            for (let i = 0; i < neededBots; i++) {
+                spawnBot();
+            }
+        }
+
+        function checkCollisions() {
+            const allSnakes = [...snakes, ...remoteSnakes.values()];
+
+            for (const s1 of snakes) {
+                if (s1.dead) continue;
+                const r1 = s1.radius * 0.85;
+
+                for (const s2 of allSnakes) {
+                    if (s1 === s2 || s2.dead) continue;
+                    const r2 = s2.radius * 0.85;
+                    const minDistSq = (r1 + r2) * (r1 + r2);
+
+                    for (let i = 0; i < s2.segments.length; i += 2) {
+                        const seg = s2.segments[i];
+                        const dx = s1.x - seg.x;
+                        const dy = s1.y - seg.y;
+                        if (dx * dx + dy * dy < minDistSq) {
+                            s1.die(`${s2.name}의 몸통에 충돌했습니다.`);
+                            if (!s2.isRemote) {
+                                s2.kills += 1;
+                                if (s2.isPlayer && gameState === 'playing') {
+                                    playPopSound(750, 0.12, 0.06);
+                                }
+                            }
+                            break;
+                        }
+                    }
+                    if (s1.dead) break;
+                }
+            }
+
+            // 죽은 봇 제거 및 하이브리드 봇 보충
+            snakes = snakes.filter(s => !s.dead || s.isPlayer);
+            const neededBots = Math.max(4, TARGET_TOTAL_SNAKES - remoteSnakes.size - (player && !player.dead ? 1 : 0));
+            const currentBots = snakes.filter(s => !s.isPlayer).length;
+            if (currentBots < neededBots) {
+                spawnBot();
+            }
+        }
+
+        // ==========================================
+        // 9. UI 업데이트 (리더보드 & 미니맵)
+        // ==========================================
+        let uiTimer = 0;
+        function updateUI(dt) {
+            if (gameState !== 'playing' || !player) return;
+
+            const currentScore = Math.floor(player.score);
+            scoreDisplay.textContent = currentScore;
+            killDisplay.textContent = player.kills;
+            if (currentScore > bestScore) {
+                bestDisplay.textContent = currentScore;
+            }
+
+            uiTimer += dt;
+            if (uiTimer > 0.25) {
+                uiTimer = 0;
+
+                const allAlive = [...snakes, ...remoteSnakes.values()].filter(s => !s.dead);
+                const sorted = allAlive.sort((a, b) => b.score - a.score);
+                aliveCount.textContent = `${sorted.length}마리 생존`;
+                const top10 = sorted.slice(0, 10);
+                leaderboardList.innerHTML = top10.map((s, idx) => {
+                    const isMe = s.isPlayer;
+                    const badge = s.isRemote ? '★ ' : '';
+                    return `
+                        <li class="flex items-center justify-between gap-2 ${isMe ? 'text-emerald-300 font-black' : (s.isRemote ? 'text-cyan-300 font-bold' : 'text-gray-300')}">
+                            <span class="truncate"><span class="text-gray-500 mr-1.5">${idx + 1}.</span>${badge}${s.name}</span>
+                            <span class="tabular-nums">${Math.floor(s.score)}</span>
+                        </li>
+                    `;
+                }).join('');
+            }
+
+            // 미니맵 렌더링
+            const mw = minimapCanvas.width;
+            const mh = minimapCanvas.height;
+            const mr = mw / 2;
+            const scale = (mr - 6) / WORLD_RADIUS;
+
+            mCtx.clearRect(0, 0, mw, mh);
+
+            mCtx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+            mCtx.lineWidth = 1.5;
+            mCtx.beginPath();
+            mCtx.arc(mr, mr, mr - 4, 0, Math.PI * 2);
+            mCtx.stroke();
+
+            const allDraw = [...snakes, ...remoteSnakes.values()];
+            for (const s of allDraw) {
+                if (s.dead) continue;
+                const mx = mr + s.x * scale;
+                const my = mr + s.y * scale;
+                if (s.isPlayer) {
+                    mCtx.fillStyle = '#ffffff';
+                    mCtx.beginPath();
+                    mCtx.arc(mx, my, 4, 0, Math.PI * 2);
+                    mCtx.fill();
+                } else if (s.isRemote) {
+                    mCtx.fillStyle = '#34d399';
+                    mCtx.beginPath();
+                    mCtx.arc(mx, my, 3.2, 0, Math.PI * 2);
+                    mCtx.fill();
+                } else {
+                    mCtx.fillStyle = s.skin.main;
+                    mCtx.globalAlpha = 0.65;
+                    mCtx.beginPath();
+                    mCtx.arc(mx, my, 2, 0, Math.PI * 2);
+                    mCtx.fill();
+                    mCtx.globalAlpha = 1;
+                }
+            }
+        }
+
+        // ==========================================
+        // 10. 메인 게임 루프
+        // ==========================================
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+            lastTime = timestamp;
+
+            // 1) 업데이트
+            for (const s of snakes) s.update(dt);
+            for (const rs of remoteSnakes.values()) rs.update(dt);
+            checkCollisions();
+
+            // 주기적 온라인 위치 동기화
+            if (gameState === 'playing' && player && !player.dead) {
+                syncTimer += dt;
+                if (syncTimer >= SYNC_INTERVAL) {
+                    syncTimer = 0;
+                    pushPlayerState(true);
+                }
+            }
+
+            foodSpawnTimer += dt;
+            if (foodSpawnTimer > 0.15 && foods.length < FOOD_COUNT) {
+                foodSpawnTimer = 0;
+                spawnFood();
+            }
+
+            if (gameState === 'playing' && player && !player.dead) {
+                camera.x += (player.x - camera.x) * 0.12;
+                camera.y += (player.y - camera.y) * 0.12;
+            } else {
+                const t = timestamp * 0.00018;
+                camera.x = Math.cos(t) * 280;
+                camera.y = Math.sin(t) * 180;
+            }
+
+            // 2) 렌더링
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+
+            ctx.fillStyle = '#11161f';
+            ctx.fillRect(0, 0, vw, vh);
+
+            ctx.save();
+            ctx.translate(vw / 2 - camera.x, vh / 2 - camera.y);
+
+            if (hexPattern) {
+                ctx.fillStyle = hexPattern;
+                ctx.fillRect(camera.x - vw, camera.y - vh, vw * 2, vh * 2);
+            }
+
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 8;
+            ctx.shadowColor = '#ef4444';
+            ctx.shadowBlur = 20;
+            ctx.beginPath();
+            ctx.arc(0, 0, WORLD_RADIUS, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            const nowSec = timestamp * 0.004;
+            for (const f of foods) {
+                const sx = f.x - camera.x;
+                const sy = f.y - camera.y;
+                if (Math.abs(sx) > vw * 0.6 || Math.abs(sy) > vh * 0.6) continue;
+
+                const pulse = 1 + Math.sin(nowSec + f.pulseOffset) * 0.15;
+                ctx.fillStyle = f.color;
+                ctx.shadowColor = f.color;
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, f.radius * pulse, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.shadowBlur = 0;
+
+            for (const rs of remoteSnakes.values()) rs.draw(ctx);
+            for (const s of snakes) s.draw(ctx);
+
+            ctx.restore();
+
+            updateUI(dt);
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 실행 시작
+        window.onload = function () {
+            resizeCanvas();
+            createHexPattern();
+            initSkinPalette();
+            resetWorld(false);
+            bestDisplay.textContent = bestScore;
+            initFirebase();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
